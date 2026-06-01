@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>Codeforces Stats</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* ── Reset & Tokens ── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#faf9f7;
+  --bg2:#f3f1ee;
+  --surface:#ffffff;
+  --border:#e8e4df;
+  --border2:#d4cfc9;
+  --text:#1a1815;
+  --muted:#8c857d;
+  --muted2:#b5afa8;
+  --accent:#1a6ef5;
+  --accent-light:#dbeafe;
+  --accent-hover:#1558cc;
+  --green:#059669;
+  --green-light:#d1fae5;
+  --red:#dc2626;
+  --red-light:#fee2e2;
+  --radius:10px;
+  --radius-sm:6px;
+  --shadow:0 1px 3px rgba(0,0,0,.06),0 1px 2px rgba(0,0,0,.04);
+  --shadow-md:0 4px 12px rgba(0,0,0,.08);
+  --transition:.18s ease;
+}
+body{background:var(--bg);color:var(--text);font-family:'Georgia',serif;min-height:100vh;line-height:1.5}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button{font-family:inherit;cursor:pointer}
+input,select{font-family:inherit}
+
+.mono{font-family:'Courier New',monospace}
+
+/* ── Layout ── */
+.page{display:none;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;padding:40px 20px}
+.page.active{display:flex}
+#loading-screen{
+  position:fixed;inset:0;z-index:999;
+  background:var(--bg);
+  display:none;align-items:center;justify-content:center;
+  flex-direction:column;gap:0;
+  opacity:0;transition:opacity .3s ease;
+}
+#loading-screen.visible{opacity:1}
+#app-screen{display:none;flex-direction:column;min-height:100vh}
+#app-screen.active{display:flex}
+
+/* ── Search Screen ── */
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+.brand-icon{width:44px;height:44px;background:var(--text);border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--bg);font-weight:800;font-size:18px;letter-spacing:-.5px;flex-shrink:0}
+.brand-name{font-size:1.6rem;font-weight:800;letter-spacing:-.03em;color:var(--text)}
+.brand-name em{font-style:normal;color:var(--accent)}
+.tagline{color:var(--muted);font-size:.9rem;text-align:center;margin-bottom:32px;font-style:italic}
+.search-wrap{width:100%;max-width:420px;display:flex;gap:8px}
+.input-base{flex:1;background:var(--surface);border:1.5px solid var(--border2);color:var(--text);padding:11px 16px;border-radius:var(--radius);font-size:.95rem;outline:none;transition:border-color var(--transition),box-shadow var(--transition);box-shadow:var(--shadow)}
+.input-base:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-light)}
+.input-base::placeholder{color:var(--muted2)}
+.btn{border:none;padding:11px 22px;border-radius:var(--radius);font-size:.9rem;font-weight:700;transition:background var(--transition),transform .1s,box-shadow .1s;letter-spacing:-.01em}
+.btn-primary{background:var(--text);color:var(--bg);box-shadow:var(--shadow)}
+.btn-primary:hover{background:#333;box-shadow:var(--shadow-md);transform:translateY(-1px)}
+.btn-primary:active{transform:translateY(0)}
+.btn-sm{padding:7px 14px;font-size:.82rem;border-radius:var(--radius-sm)}
+
+/* ── Error ── */
+#error-msg{color:var(--red);font-size:.88rem;text-align:center;max-width:400px;display:none;line-height:1.6;padding:12px 16px;background:var(--red-light);border-radius:var(--radius);border:1px solid #fca5a5}
+
+/* ── Loading screen ── */
+.loading-brand{display:flex;align-items:center;gap:10px;margin-bottom:48px;opacity:0;transform:translateY(-8px);animation:loadFadeUp .5s .05s cubic-bezier(.4,0,.2,1) forwards}
+.loading-brand .brand-icon{width:36px;height:36px;font-size:15px;border-radius:9px}
+.loading-brand .brand-name{font-size:1.15rem;font-weight:800;letter-spacing:-.03em}
+.loading-username{font-size:1.5rem;font-weight:800;letter-spacing:-.04em;color:var(--text);margin-bottom:6px;opacity:0;transform:translateY(6px);animation:loadFadeUp .45s .12s cubic-bezier(.4,0,.2,1) forwards}
+.loading-sub{font-size:.82rem;color:var(--muted2);font-family:sans-serif;margin-bottom:40px;opacity:0;animation:loadFadeUp .45s .2s cubic-bezier(.4,0,.2,1) forwards}
+.loading-dots{display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:32px}
+.loading-dot{width:8px;height:8px;border-radius:50%;background:var(--border2);animation:dotPulse 1.4s ease-in-out infinite}
+.loading-dot:nth-child(1){animation-delay:0s}
+.loading-dot:nth-child(2){animation-delay:.18s}
+.loading-dot:nth-child(3){animation-delay:.36s}
+.loading-dot:nth-child(4){animation-delay:.54s}
+.loading-dot:nth-child(5){animation-delay:.72s}
+@keyframes dotPulse{0%,80%,100%{background:var(--border2);transform:scale(1)}40%{background:var(--text);transform:scale(1.4)}}
+.loading-bar-wrap{width:200px;height:2px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:20px;opacity:0;animation:loadFadeUp .5s .2s cubic-bezier(.4,0,.2,1) forwards}
+.loading-bar{height:100%;width:0%;background:var(--text);border-radius:2px;transition:width .4s cubic-bezier(.4,0,.2,1)}
+.loading-steps{display:flex;flex-direction:column;gap:6px;width:220px;opacity:0;animation:loadFadeUp .5s .35s cubic-bezier(.4,0,.2,1) forwards}
+.loading-step{display:flex;align-items:center;gap:10px;font-size:.78rem;font-family:sans-serif;color:var(--muted2);transition:color .3s ease}
+.loading-step.active{color:var(--text)}
+.loading-step.done{color:var(--green)}
+.step-dot{width:6px;height:6px;border-radius:50%;background:var(--border2);flex-shrink:0;transition:background .3s ease,transform .2s ease}
+.loading-step.active .step-dot{background:var(--accent);transform:scale(1.3)}
+.loading-step.done .step-dot{background:var(--green)}
+@keyframes loadFadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+
+/* ── Topbar ── */
+.topbar{background:var(--surface);border-bottom:1.5px solid var(--border);padding:12px 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:200;box-shadow:var(--shadow)}
+.topbar-left{display:flex;align-items:center;gap:20px}
+.topbar-brand{display:flex;align-items:center;gap:9px;cursor:pointer;transition:opacity var(--transition)}
+.topbar-brand:hover{opacity:.7}
+.topbar-brand .brand-icon{width:30px;height:30px;font-size:13px;border-radius:7px}
+.topbar-brand .brand-name{font-size:1rem;font-weight:800;letter-spacing:-.03em}
+.nav-tabs{display:flex;gap:2px;background:var(--bg2);border-radius:var(--radius-sm);padding:3px}
+.nav-tab{padding:6px 14px;border-radius:5px;font-size:.82rem;font-weight:600;color:var(--muted);cursor:pointer;transition:all var(--transition);border:none;background:transparent;font-family:inherit;letter-spacing:.01em}
+.nav-tab.active{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.nav-tab:hover:not(.active){color:var(--text)}
+.topbar-right{display:flex;align-items:center;gap:8px}
+.topbar-input{background:var(--bg2);border:1.5px solid var(--border);color:var(--text);padding:7px 13px;border-radius:var(--radius-sm);font-size:.85rem;outline:none;width:180px;transition:border-color var(--transition)}
+.topbar-input:focus{border-color:var(--accent);background:var(--surface)}
+.topbar-input::placeholder{color:var(--muted2)}
+
+/* ── Content ── */
+.content{max-width:1080px;width:100%;margin:0 auto;padding:28px 20px 60px}
+
+/* ── Profile Header ── */
+.profile-header{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:24px 28px;display:flex;align-items:center;gap:22px;margin-bottom:20px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.profile-header::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),transparent)}
+.avatar{width:68px;height:68px;border-radius:50%;background:var(--bg2);border:2px solid var(--border2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:1.8rem;font-weight:800;flex-shrink:0;font-family:'Georgia',serif}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.profile-info{flex:1;min-width:0}
+.profile-handle{font-size:1.5rem;font-weight:800;letter-spacing:-.03em;display:flex;align-items:center;gap:9px;margin-bottom:3px;flex-wrap:wrap}
+.rank-badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.72rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.profile-sub{color:var(--muted);font-size:.85rem;display:flex;gap:14px;flex-wrap:wrap;margin-top:4px}
+.profile-stats{display:flex;gap:28px;flex-shrink:0}
+.pstat{text-align:center}
+.pstat .val{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1}
+.pstat .lbl{font-size:.68rem;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.06em;font-family:sans-serif}
+@media(max-width:760px){.profile-header{flex-direction:column;align-items:flex-start}.profile-stats{flex-wrap:wrap;gap:16px}}
+
+/* ── Grid ── */
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:16px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+@media(max-width:900px){.grid-4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.grid-2{grid-template-columns:1fr}}
+
+/* ── Cards ── */
+.card{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:20px 22px;box-shadow:var(--shadow)}
+.card-title{font-size:.82rem;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pill{background:var(--bg2);color:var(--muted);font-size:.7rem;padding:2px 9px;border-radius:20px;font-weight:600;letter-spacing:.02em;font-family:sans-serif}
+
+/* ── Mini stat cards ── */
+.mini-card{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:16px 18px;display:flex;align-items:center;gap:12px;box-shadow:var(--shadow);transition:box-shadow var(--transition)}
+.mini-card:hover{box-shadow:var(--shadow-md)}
+.mini-icon{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0}
+.mc-val{font-size:1.25rem;font-weight:800;letter-spacing:-.03em;line-height:1.2}
+.mc-lbl{font-size:.7rem;color:var(--muted);margin-top:2px;text-transform:uppercase;letter-spacing:.05em;font-family:sans-serif}
+
+/* ── Chart ── */
+.chart-container{position:relative;height:220px}
+
+/* ── Table ── */
+.data-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.data-table th{text-align:left;padding:8px 12px;font-family:sans-serif;font-size:.68rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted2);border-bottom:1.5px solid var(--border);white-space:nowrap}
+.data-table td{padding:11px 12px;border-bottom:1px solid var(--border);vertical-align:middle}
+.data-table tr:last-child td{border-bottom:none}
+.data-table tbody tr{transition:background var(--transition)}
+.data-table tbody tr:hover td{background:var(--bg2)}
+.delta-pos{color:var(--green);font-weight:700;font-family:sans-serif}
+.delta-neg{color:var(--red);font-weight:700;font-family:sans-serif}
+.delta-neu{color:var(--muted);font-weight:700;font-family:sans-serif}
+.rating-tag{display:inline-block;padding:2px 9px;border-radius:4px;font-weight:700;font-size:.82rem;font-family:sans-serif}
+.contest-link{color:var(--text);font-weight:500;transition:color var(--transition)}
+.contest-link:hover{color:var(--accent)}
+
+/* ── Rating Distribution ── */
+.perf-dist-row{display:flex;align-items:center;gap:10px;font-size:.82rem;margin-bottom:6px}
+.perf-dist-row .bar-label{width:100px;font-weight:600;font-size:.74rem;font-family:sans-serif}
+.perf-dist-row .bar-wrap{flex:1;background:var(--bg2);border-radius:3px;height:8px;overflow:hidden;border:1px solid var(--border)}
+.perf-dist-row .bar{height:100%;border-radius:3px;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.perf-dist-row .bar-count{width:28px;text-align:right;color:var(--muted);font-size:.74rem;font-family:sans-serif}
+
+/* ── Segment toggle (Rated / Unrated / All) ── */
+.seg-toggle{display:flex;gap:2px;background:var(--bg2);border-radius:var(--radius-sm);padding:3px}
+.seg-btn{padding:5px 13px;border-radius:4px;font-size:.78rem;font-weight:600;color:var(--muted);cursor:pointer;transition:all var(--transition);border:none;background:transparent;font-family:sans-serif;letter-spacing:.01em;white-space:nowrap}
+.seg-btn.active{background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.seg-btn:hover:not(.active){color:var(--text)}
+
+/* ── Performance Page ── */
+#perf-page{display:none}
+.perf-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:20px;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:14px 18px;box-shadow:var(--shadow)}
+.perf-toolbar label{font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-family:sans-serif}
+.select-base{background:var(--bg2);border:1.5px solid var(--border);color:var(--text);padding:6px 12px;border-radius:var(--radius-sm);font-size:.85rem;outline:none;cursor:pointer;transition:border-color var(--transition)}
+.select-base:focus{border-color:var(--accent)}
+.toolbar-sep{width:1px;height:24px;background:var(--border2);margin:0 4px;flex-shrink:0}
+.filter-group{display:flex;align-items:center;gap:8px}
+
+.perf-stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:16px}
+@media(max-width:760px){.perf-stats-row{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){.perf-stats-row{grid-template-columns:repeat(2,1fr)}}
+.perf-stat-card{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+.perf-stat-card .val{font-size:1.5rem;font-weight:800;letter-spacing:-.04em}
+.perf-stat-card .lbl{font-size:.68rem;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.06em;font-family:sans-serif}
+
+.perf-charts-grid{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-bottom:16px}
+@media(max-width:760px){.perf-charts-grid{grid-template-columns:1fr}}
+.perf-chart-container{position:relative;height:240px}
+
+/* ── Compare Page ── */
+#compare-page{display:none}
+.compare-search{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:20px 22px;margin-bottom:20px;box-shadow:var(--shadow)}
+.compare-inputs{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.vs-badge{font-weight:800;font-size:.85rem;color:var(--muted);padding:0 4px;font-family:sans-serif}
+.compare-winner{color:var(--green)!important}
+.compare-loser{color:var(--muted)!important}
+.compare-chart-wrap{background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);padding:20px;box-shadow:var(--shadow);margin-bottom:16px}
+.compare-chart-container{position:relative;height:260px}
+.compare-status{background:var(--bg2);border:1.5px solid var(--border);border-radius:var(--radius);padding:24px;text-align:center;color:var(--muted);font-size:.88rem;font-style:italic}
+
+/* ── Fade animation ── */
+.fade-in{animation:fadeIn .22s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+</style>
+</head>
+<body>
+
+<!-- ────────── SEARCH ────────── -->
+<div id="search-screen" class="page active">
+  <div class="brand">
+    <div class="brand-icon">CF</div>
+    <div class="brand-name">Codeforces<em>Stats</em></div>
+  </div>
+  <div class="tagline">FACEIT-style analytics for Codeforces competitive programmers</div>
+  <div class="search-wrap">
+    <input class="input-base" id="username-input" type="text" placeholder="Enter Codeforces handle…"/>
+    <button class="btn btn-primary" id="search-btn">Search</button>
+  </div>
+  <div id="error-msg" style="margin-top:12px"></div>
+</div>
+
+<!-- ────────── LOADING ────────── -->
+<div id="loading-screen">
+  <div class="loading-brand">
+    <div class="brand-icon">CF</div>
+    <div class="brand-name">Codeforces<em style="font-style:normal;color:var(--accent)">Stats</em></div>
+  </div>
+  <div class="loading-username" id="loading-username"></div>
+  <div class="loading-sub">Fetching contest history…</div>
+  <div class="loading-dots">
+    <div class="loading-dot"></div><div class="loading-dot"></div>
+    <div class="loading-dot"></div><div class="loading-dot"></div>
+    <div class="loading-dot"></div>
+  </div>
+  <div class="loading-bar-wrap"><div class="loading-bar" id="loading-bar"></div></div>
+  <div class="loading-steps">
+    <div class="loading-step" id="step-profile"><div class="step-dot"></div>Loading profile info</div>
+    <div class="loading-step" id="step-rating"><div class="step-dot"></div>Fetching rating history</div>
+    <div class="loading-step" id="step-render"><div class="step-dot"></div>Computing statistics</div>
+  </div>
+</div>
+
+<!-- ────────── APP ────────── -->
+<div id="app-screen">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-brand" onclick="backToSearch()">
+        <div class="brand-icon">CF</div>
+        <div class="brand-name">Codeforces<em style="font-style:normal;color:var(--accent)">Stats</em></div>
+      </div>
+      <div class="nav-tabs">
+        <button class="nav-tab active"   onclick="switchTab('overview')">Overview</button>
+        <button class="nav-tab"          onclick="switchTab('perf')">Performance</button>
+        <button class="nav-tab"          onclick="switchTab('compare')">Compare</button>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <input class="topbar-input" id="topbar-input" type="text" placeholder="Search handle…"/>
+      <button class="btn btn-primary btn-sm" onclick="loadUserFromTopbar()">Go</button>
+    </div>
+  </div>
+
+  <!-- ── OVERVIEW ── -->
+  <div id="overview-page" class="content fade-in">
+    <div class="profile-header">
+      <div class="avatar" id="avatar-el"></div>
+      <div class="profile-info">
+        <div class="profile-handle" id="profile-handle"></div>
+        <div class="profile-sub" id="profile-sub"></div>
+      </div>
+      <div class="profile-stats" id="profile-stats"></div>
+    </div>
+
+    <!-- Rated / Unrated / All toggle for overview -->
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+      <span style="font-size:.75rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-family:sans-serif">Showing</span>
+      <div class="seg-toggle" id="overview-seg">
+        <button class="seg-btn active" data-val="rated"   onclick="setOverviewSeg('rated')">Rated</button>
+        <button class="seg-btn"        data-val="unrated" onclick="setOverviewSeg('unrated')">Unrated</button>
+        <button class="seg-btn"        data-val="all"     onclick="setOverviewSeg('all')">All</button>
+      </div>
+    </div>
+
+    <div class="grid-4" id="mini-cards"></div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">Rating History</div>
+        <div class="chart-container"><canvas id="ratingChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Performance Distribution</div>
+        <div id="perf-dist"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        Recent Contest History
+        <span class="pill" id="history-pill"></span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <!-- 新增了 Perf 列 -->
+          <thead><tr><th>#</th><th>Contest</th><th>Date</th><th>Type</th><th>Rank</th><th>Perf</th><th>Rating After</th><th>Δ</th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PERFORMANCE ── -->
+  <div id="perf-page" class="content">
+    <div class="perf-toolbar">
+      <div class="filter-group">
+        <label>Contests</label>
+        <div class="seg-toggle" id="perf-rated-seg">
+          <button class="seg-btn active" data-val="rated"   onclick="setPerfSeg('rated')">Rated</button>
+          <button class="seg-btn"        data-val="unrated" onclick="setPerfSeg('unrated')">Unrated</button>
+          <button class="seg-btn"        data-val="all"     onclick="setPerfSeg('all')">All</button>
+        </div>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="filter-group">
+        <label>Recent</label>
+        <select class="select-base" id="perf-n-select" onchange="renderPerfPage()">
+          <option value="10">10 contests</option>
+          <option value="20">20 contests</option>
+          <option value="30">30 contests</option>
+          <option value="50">50 contests</option>
+          <option value="100">100 contests</option>
+          <option value="all" selected>All</option>
+        </select>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="filter-group">
+        <label>Type</label>
+        <select class="select-base" id="perf-type-select" onchange="renderPerfPage()">
+          <option value="all" selected>All types</option>
+          <option value="div1">Div. 1</option>
+          <option value="div2">Div. 2</option>
+          <option value="div3">Div. 3</option>
+          <option value="div4">Div. 4</option>
+          <option value="edu">Educational</option>
+          <option value="global">Global</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="toolbar-sep"></div>
+      <div class="filter-group">
+        <label>Sort</label>
+        <select class="select-base" id="perf-sort-select" onchange="renderPerfPage()">
+          <option value="date" selected>By date</option>
+          <option value="delta-desc">Δ Rating ↓</option>
+          <option value="delta-asc">Δ Rating ↑</option>
+          <option value="rank-asc">Rank ↑</option>
+        </select>
+      </div>
+      <span class="pill" id="perf-filter-pill" style="margin-left:auto"></span>
+    </div>
+
+    <div class="perf-stats-row" id="perf-stats-row"></div>
+
+    <div class="perf-charts-grid">
+      <div class="card">
+        <div class="card-title">Rating & Performance Over Time</div>
+        <div class="perf-chart-container"><canvas id="perfLineChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Distribution by Division</div>
+        <div class="perf-chart-container"><canvas id="perfBarChart"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Contest Breakdown <span class="pill" id="perf-table-pill"></span></div>
+      <div style="overflow-x:auto">
+        <table class="data-table">
+          <!-- 新增了 Perf 列 -->
+          <thead><tr><th>#</th><th>Contest</th><th>Date</th><th>Type</th><th>Rated?</th><th>Rank</th><th>Perf</th><th>Rating After</th><th>Δ</th></tr></thead>
+          <tbody id="perf-table-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── COMPARE ── -->
+  <div id="compare-page" class="content">
+    <div class="compare-search">
+      <div class="card-title" style="margin-bottom:8px">Compare Users</div>
+      <div class="compare-inputs">
+        <input class="input-base" id="compare-user1" type="text" placeholder="Handle 1 (current)" style="width:200px;flex:none;font-size:.88rem;padding:9px 14px"/>
+        <span class="vs-badge">vs</span>
+        <input class="input-base" id="compare-user2" type="text" placeholder="Handle 2…" style="width:200px;flex:none;font-size:.88rem;padding:9px 14px"/>
+        <button class="btn btn-primary btn-sm" onclick="runCompare()">Compare</button>
+      </div>
+      <div id="compare-error" style="display:none;color:var(--red);font-size:.82rem;margin-top:8px;font-family:sans-serif"></div>
+    </div>
+    <div id="compare-content">
+      <div class="compare-status">Enter two handles above to compare their statistics.</div>
+    </div>
+  </div>
+
+</div><!-- /app-screen -->
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   CF RANK TIERS  (matches official CF colors)
+═══════════════════════════════════════════════════════ */
+const TIERS=[
+  {min:3000,label:'Legendary GM',  color:'#dc2626',bg:'#fee2e2'},
+  {min:2600,label:'International GM',color:'#dc2626',bg:'#fee2e2'},
+  {min:2400,label:'Grandmaster',   color:'#dc2626',bg:'#fee2e2'},
+  {min:2300,label:'International M',color:'#f97316',bg:'#ffedd5'},
+  {min:2100,label:'Master',        color:'#f97316',bg:'#ffedd5'},
+  {min:1900,label:'Candidate M',   color:'#a855f7',bg:'#f3e8ff'},
+  {min:1600,label:'Expert',        color:'#2563eb',bg:'#dbeafe'},
+  {min:1400,label:'Specialist',    color:'#0891b2',bg:'#cffafe'},
+  {min:1200,label:'Pupil',         color:'#059669',bg:'#d1fae5'},
+  {min:   0,label:'Newbie',        color:'#6b7280',bg:'#f3f4f6'},
+];
+function getTier(r){for(const t of TIERS)if((r||0)>=t.min)return t;return TIERS[TIERS.length-1]}
+
+/* CF contest type classifier */
+function getCFType(name){
+  const n=(name||'').toLowerCase();
+  if(/educational/.test(n))return'edu';
+  if(/global/.test(n))return'global';
+  if(/div\.?\s*1[^234]/.test(n)||/division\s*1[^234]/.test(n))return'div1';
+  if(/div\.?\s*2/.test(n)||/division\s*2/.test(n))return'div2';
+  if(/div\.?\s*3/.test(n)||/division\s*3/.test(n))return'div3';
+  if(/div\.?\s*4/.test(n)||/division\s*4/.test(n))return'div4';
+  return'other';
+}
+const TYPE_LABELS={div1:'Div. 1',div2:'Div. 2',div3:'Div. 3',div4:'Div. 4',edu:'Educational',global:'Global',other:'Other'};
+const TYPE_COLORS={div1:'#dc2626',div2:'#2563eb',div3:'#059669',div4:'#6b7280',edu:'#d97706',global:'#a855f7',other:'#b5afa8'};
+
+/* ── Globals ── */
+const $=id=>document.getElementById(id);
+let globalRatingHistory=[], globalUserInfo={}, globalUsername='';
+let overviewSeg='rated', perfSeg='rated';
+let ratingChartInst=null, perfLineInst=null, perfBarInst=null, compareRatingInst=null, compareCommonInst=null;
+let compareCache={};
+
+/* ═══════════════════════════════════════════════════════
+   逆推 Performance 计算逻辑（核心修改）
+═══════════════════════════════════════════════════════ */
+function computeContestPerformances(history) {
+  if (!history || history.length === 0) return;
+  
+  // 确保按时间顺序由远及近排序，方便前6场过渡推导
+  history.sort((a, b) => a.ratingUpdateTimeSeconds - b.ratingUpdateTimeSeconds);
+
+  // 1. 判断是否是2020年积分更新后的新账号 (首场比赛的 oldRating 为 0 即为新版积分机制)
+  const isNewSystem = (history[0].oldRating === 0);
+  const BUMPS = [500, 350, 250, 150, 100, 50]; // 前6场比赛新手额外获得的加分
+  let assumedRating = 1400; // 内部初始计算积分默认为1400
+
+  for (let i = 0; i < history.length; i++) {
+    const h = history[i];
+    const deltaDisplayed = h.newRating - h.oldRating;
+    
+    let perf;
+    if (isNewSystem && i < 6) {
+      // 2. 新手保护期：前6场根据公式逆推真实 delta (baseDelta) 
+      const bump = BUMPS[i];
+      const baseDelta = deltaDisplayed - bump;
+      perf = assumedRating + 4 * baseDelta;
+      
+      // 更新下一场比赛的初始理论积分
+      assumedRating += baseDelta;
+    } else {
+      // 3. 正常情况：通过 delta = (perf - oldRating) / 4 反推 perf = oldRating + 4 * delta
+      perf = h.oldRating + 4 * deltaDisplayed;
+    }
+
+    // 过滤异常负数，确保物理合理性
+    h.performance = Math.max(0, Math.round(perf));
+  }
+}
+
+/* ── Loading helpers ── */
+function setStep(id,state){
+  const el=$(id);if(!el)return;
+  el.classList.remove('active','done');
+  if(state==='active')el.classList.add('active');
+  if(state==='done')el.classList.add('done');
+}
+function setBar(pct){const b=$('loading-bar');if(b)b.style.width=pct+'%'}
+
+/* ── Fetch CF API (direct — CF allows CORS) ── */
+async function cfFetch(endpoint){
+  const base='https://codeforces.com/api/';
+  const res=await fetch(base+endpoint,{signal:AbortSignal.timeout(10000)});
+  if(!res.ok)throw new Error(`HTTP ${res.status}`);
+  const j=await res.json();
+  if(j.status!=='OK')throw new Error(j.comment||'CF API error');
+  return j.result;
+}
+
+/* ── Navigation ── */
+function backToSearch(){
+  $('app-screen').style.display='none';
+  $('app-screen').classList.remove('active');
+  $('search-screen').classList.add('active');
+}
+
+function switchTab(tab){
+  ['overview-page','perf-page','compare-page'].forEach(id=>{
+    const el=$(id);el.style.display='none';
+  });
+  document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+  const map={overview:'overview-page',perf:'perf-page',compare:'compare-page'};
+  const el=$(map[tab]);
+  el.style.display='block';
+  el.classList.add('fade-in');
+  setTimeout(()=>el.classList.remove('fade-in'),300);
+  document.querySelectorAll('.nav-tab').forEach(t=>{
+    if(t.textContent.trim().toLowerCase()===tab)t.classList.add('active');
+  });
+  if(tab==='perf')renderPerfPage();
+  if(tab==='compare'&&globalUsername&&!$('compare-user1').value)
+    $('compare-user1').value=globalUsername;
+}
+
+/* ── Segment helpers ── */
+function setOverviewSeg(val){
+  overviewSeg=val;
+  $('overview-seg').querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.dataset.val===val));
+  renderOverview(globalUsername,globalRatingHistory,globalUserInfo);
+}
+function setPerfSeg(val){
+  perfSeg=val;
+  $('perf-rated-seg').querySelectorAll('.seg-btn').forEach(b=>b.classList.toggle('active',b.dataset.val===val));
+  renderPerfPage();
+}
+
+/* filter history by rated/unrated/all */
+function filterBySeg(history,seg){
+  if(seg==='rated')   return history.filter(h=>h.isRated);
+  if(seg==='unrated') return history.filter(h=>!h.isRated);
+  return history;
+}
+
+/* ── Load user ── */
+async function loadUser(handleArg){
+  const handle=(handleArg||$('username-input').value.trim());
+  if(!handle)return;
+
+  $('error-msg').style.display='none';
+  $('search-screen').classList.remove('active');
+  $('app-screen').style.display='none';
+  $('app-screen').classList.remove('active');
+
+  const ls=$('loading-screen');
+  ls.style.display='flex';
+  requestAnimationFrame(()=>requestAnimationFrame(()=>ls.classList.add('visible')));
+  $('loading-username').textContent=handle;
+  setBar(0);
+  ['step-profile','step-rating','step-render'].forEach(s=>setStep(s,''));
+
+  try{
+    // Step 1: profile
+    setStep('step-profile','active');setBar(10);
+    const [info]=await cfFetch(`user.info?handles=${encodeURIComponent(handle)}`);
+    setStep('step-profile','done');setBar(35);
+
+    // Step 2: rating history
+    setStep('step-rating','active');
+    let history=[];
+    try{
+      history=await cfFetch(`user.rating?handle=${encodeURIComponent(handle)}`);
+    }catch(e){
+      // unrated user — history will be empty, that's fine
+    }
+    // Mark each entry as rated (all entries from user.rating are rated by definition)
+    history=history.map(h=>({...h,isRated:true}));
+    setStep('step-rating','done');setBar(70);
+
+    // Step 3: render
+    setStep('step-render','active');
+    await new Promise(r=>setTimeout(r,120)); // let UI breathe
+    
+    // 按时间顺序对数据排序，并逆推 Performance 字段（核心修改）
+    globalRatingHistory=history.sort((a,b)=>a.ratingUpdateTimeSeconds-b.ratingUpdateTimeSeconds);
+    computeContestPerformances(globalRatingHistory);
+
+    globalUserInfo=info;
+    globalUsername=handle;
+    overviewSeg='rated';
+    perfSeg='rated';
+
+    renderOverview(handle,globalRatingHistory,info);
+    renderPerfPage();
+
+    setStep('step-render','done');setBar(100);
+    await new Promise(r=>setTimeout(r,300));
+
+    ls.classList.remove('visible');
+    await new Promise(r=>setTimeout(r,300));
+    ls.style.display='none';
+
+    $('app-screen').style.display='flex';
+    $('app-screen').classList.add('active');
+    $('topbar-input').value='';
+    $('compare-user1').value=handle;
+    switchTab('overview');
+
+  }catch(e){
+    ls.classList.remove('visible');
+    setTimeout(()=>{ls.style.display='none'},300);
+    $('search-screen').classList.add('active');
+    const err=$('error-msg');
+    err.style.display='block';
+    err.textContent=`⚠ Could not load "${handle}": ${e.message}`;
+  }
+}
+
+function loadUserFromTopbar(){const u=$('topbar-input').value.trim();if(u)loadUser(u)}
+$('search-btn').addEventListener('click',()=>loadUser());
+$('username-input').addEventListener('keydown',e=>{if(e.key==='Enter')loadUser()});
+$('topbar-input').addEventListener('keydown',e=>{if(e.key==='Enter')loadUserFromTopbar()});
+
+/* ═══════════════════════════════════════════════════════
+   OVERVIEW TAB
+═══════════════════════════════════════════════════════ */
+function renderOverview(handle,fullHistory,info){
+  const history=filterBySeg(fullHistory,overviewSeg);
+  const tier=getTier(info.rating||0);
+  const maxTier=getTier(info.maxRating||0);
+
+  // Avatar (CF provides avatar URL)
+  const av=$('avatar-el');
+  if(info.titlePhoto&&info.titlePhoto!=='https://userpic.codeforces.org/no-title.jpg'){
+    av.innerHTML=`<img src="${info.titlePhoto}" alt="${handle}"/>`;
+  }else{
+    av.textContent=handle[0].toUpperCase();
+    av.style.color=tier.color;av.style.borderColor=tier.color;
+  }
+
+  // Handle row
+  $('profile-handle').innerHTML=
+    `<span style="color:${tier.color}">${handle}</span>`+
+    `<span class="rank-badge" style="background:${tier.bg};color:${tier.color}">${info.rank||tier.label}</span>`;
+
+  const since=history.length
+    ? new Date(history[0].ratingUpdateTimeSeconds*1000).toLocaleDateString('en-US',{year:'numeric',month:'short'})
+    : '—';
+  const country=info.country?`📍 ${info.country}`:'';
+  const org=info.organization?`🏫 ${info.organization}`:'';
+  $('profile-sub').innerHTML=
+    `<span>🏆 ${history.length} rated contests</span>`+
+    `<span>📅 Since ${since}</span>`+
+    (country?`<span>${country}</span>`:'')+
+    (org?`<span>${org}</span>`:'');
+
+  $('profile-stats').innerHTML=`
+    <div class="pstat"><div class="val" style="color:${tier.color}">${info.rating||'—'}</div><div class="lbl">Current Rating</div></div>
+    <div class="pstat"><div class="val" style="color:${maxTier.color}">${info.maxRating||'—'}</div><div class="lbl">Peak Rating</div></div>
+    <div class="pstat"><div class="val">${info.contribution||0}</div><div class="lbl">Contribution</div></div>`;
+
+  if(!history.length){
+    $('mini-cards').innerHTML=`<div style="grid-column:span 4;color:var(--muted);font-size:.88rem;font-style:italic;padding:4px">No ${overviewSeg==='all'?'':overviewSeg} contest history.</div>`;
+    $('perf-dist').innerHTML='';
+    $('history-body').innerHTML='';
+    if(ratingChartInst){ratingChartInst.destroy();ratingChartInst=null}
+    return;
+  }
+
+  const last=history[history.length-1];
+  const deltas=history.map(h=>h.newRating-h.oldRating);
+  const posCount=deltas.filter(d=>d>0).length;
+  const posRate=Math.round(posCount/deltas.length*100);
+  const avgDelta=Math.round(deltas.reduce((a,b)=>a+b,0)/deltas.length);
+  const lastDelta=last.newRating-last.oldRating;
+  let maxStreak=0,cur=0;
+  for(const d of deltas){if(d>0){cur++;maxStreak=Math.max(maxStreak,cur)}else cur=0}
+  let curStreakNow=0;
+  for(let i=deltas.length-1;i>=0;i--){if(deltas[i]>0)curStreakNow++;else break}
+
+  $('mini-cards').innerHTML=`
+    <div class="mini-card"><div class="mini-icon" style="background:var(--bg2)">📊</div><div><div class="mc-val">${avgDelta>0?'+':''}${avgDelta}</div><div class="mc-lbl">Avg Δ Rating</div></div></div>
+    <div class="mini-card"><div class="mini-icon" style="background:${posRate>=50?'var(--green-light)':'var(--red-light)'}">📈</div><div><div class="mc-val" style="color:${posRate>=50?'var(--green)':'var(--red)'}">${posRate}%</div><div class="mc-lbl">Positive rounds</div></div></div>
+    <div class="mini-card"><div class="mini-icon" style="background:var(--accent-light)">🔥</div><div><div class="mc-val">${curStreakNow}<span style="color:var(--muted);font-weight:400;font-size:.9rem"> / ${maxStreak}</span></div><div class="mc-lbl">Streak (cur/best)</div></div></div>
+    <div class="mini-card"><div class="mini-icon" style="background:${lastDelta>=0?'var(--green-light)':'var(--red-light)'}">${lastDelta>=0?'▲':'▼'}</div><div><div class="mc-val" style="color:${lastDelta>=0?'var(--green)':'var(--red)'}">${lastDelta>=0?'+':''}${lastDelta}</div><div class="mc-lbl">Last Δ Rating</div></div></div>`;
+
+  // Rating chart
+  if(ratingChartInst)ratingChartInst.destroy();
+  const labels=history.map(h=>new Date(h.ratingUpdateTimeSeconds*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'}));
+  const ratings=history.map(h=>h.newRating);
+  const ctx=$('ratingChart').getContext('2d');
+  const grad=ctx.createLinearGradient(0,0,0,220);
+  grad.addColorStop(0,tier.color+'28');grad.addColorStop(1,tier.color+'00');
+  ratingChartInst=new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[{
+      label:'Rating',data:ratings,borderColor:tier.color,backgroundColor:grad,
+      borderWidth:2,pointRadius:history.length>50?0:3,pointHoverRadius:5,
+      tension:0.3,fill:true
+    }]},
+    options:chartOpts(['Rating'])
+  });
+
+  // Distribution by actual Performance (核心修改：由 rating 替换为真实逆推的 Performance)
+  const perfBuckets=[...TIERS].reverse(); 
+  const allPerfs=history.map(h=>h.performance || h.newRating);
+  const counts=TIERS.map((t,i)=>{
+    const nextMin=i>0?TIERS[i-1].min:Infinity;
+    return allPerfs.filter(r=>r>=t.min&&r<nextMin).length;
+  });
+  const maxCount=Math.max(1,...counts);
+  $('perf-dist').innerHTML=TIERS.map((b,i)=>counts[i]?`
+    <div class="perf-dist-row">
+      <div class="bar-label" style="color:${b.color}">${b.label}</div>
+      <div class="bar-wrap"><div class="bar" style="width:${Math.round(counts[i]/maxCount*100)}%;background:${b.color}"></div></div>
+      <div class="bar-count">${counts[i]}</div>
+    </div>`:''
+  ).join('');
+
+  // History table
+  $('history-pill').textContent=`Last ${Math.min(20,history.length)} of ${history.length}`;
+  const tbody=$('history-body');tbody.innerHTML='';
+  [...history].reverse().slice(0,20).forEach((h,i)=>{
+    const delta=h.newRating-h.oldRating;
+    const t=getTier(h.newRating);
+    const tp=getTier(h.performance || 0); // Performance 的段位颜色
+    const type=getCFType(h.contestName||'');
+    const date=new Date(h.ratingUpdateTimeSeconds*1000).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+    tbody.innerHTML+=`<tr>
+      <td style="color:var(--muted);font-size:.8rem;font-family:sans-serif">${history.length-i}</td>
+      <td><a class="contest-link" href="https://codeforces.com/contest/${h.contestId}" target="_blank">${h.contestName||h.contestId}</a></td>
+      <td style="color:var(--muted);font-size:.82rem;font-family:sans-serif">${date}</td>
+      <td><span class="rating-tag" style="background:${TYPE_COLORS[type]}18;color:${TYPE_COLORS[type]}">${TYPE_LABELS[type]}</span></td>
+      <td style="font-weight:600;font-family:sans-serif">#${h.rank}</td>
+      <!-- 新增 Perf 列显示当场真实表现 -->
+      <td style="color:${tp.color};font-weight:700;font-family:sans-serif">${h.performance}</td>
+      <td style="color:${t.color};font-weight:700;font-family:sans-serif">${h.newRating}</td>
+      <td class="${delta>0?'delta-pos':delta<0?'delta-neg':'delta-neu'}">${delta>0?'+':''}${delta}</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   PERFORMANCE TAB
+═══════════════════════════════════════════════════════ */
+function renderPerfPage(){
+  if(!globalRatingHistory.length&&!globalUsername)return;
+
+  const nSel=$('perf-n-select').value;
+  const typeSel=$('perf-type-select').value;
+  const sortSel=$('perf-sort-select').value;
+
+  // Base: filter by rated seg
+  let filtered=filterBySeg(globalRatingHistory,perfSeg);
+  // Type filter
+  if(typeSel!=='all')filtered=filtered.filter(h=>getCFType(h.contestName||'')===typeSel);
+  // N filter (by recency)
+  if(nSel!=='all')filtered=filtered.slice(-parseInt(nSel));
+  // Sort
+  let sorted=[...filtered];
+  if(sortSel==='delta-desc')sorted.sort((a,b)=>(b.newRating-b.oldRating)-(a.newRating-a.oldRating));
+  else if(sortSel==='delta-asc')sorted.sort((a,b)=>(a.newRating-a.oldRating)-(b.newRating-b.oldRating));
+  else if(sortSel==='rank-asc')sorted.sort((a,b)=>a.rank-b.rank);
+
+  $('perf-filter-pill').textContent=`${sorted.length} contests`;
+
+  if(!sorted.length){
+    $('perf-stats-row').innerHTML=`<div style="grid-column:span 5;color:var(--muted);font-size:.88rem;font-style:italic;padding:8px">No contests match this filter.</div>`;
+    if(perfLineInst){perfLineInst.destroy();perfLineInst=null}
+    if(perfBarInst){perfBarInst.destroy();perfBarInst=null}
+    $('perf-table-body').innerHTML='';
+    return;
+  }
+
+  const deltas=sorted.map(h=>h.newRating-h.oldRating);
+  const perfs=sorted.map(h=>h.performance || h.newRating);
+  const avgDelta=Math.round(deltas.reduce((a,b)=>a+b,0)/deltas.length);
+  const bestDelta=Math.max(...deltas), worstDelta=Math.min(...deltas);
+  const posCount=deltas.filter(d=>d>0).length;
+  const posRate=Math.round(posCount/sorted.length*100);
+
+  // 核心修改：升级统计，展示当场最高表现（Peak Perf）与中位数表现（Median Perf）
+  const maxPerf=Math.max(...perfs);
+  const medianPerf=[...perfs].sort((a,b)=>a-b)[Math.floor(perfs.length/2)];
+  const maxPerfTier=getTier(maxPerf);
+  const medianPerfTier=getTier(medianPerf);
+
+  $('perf-stats-row').innerHTML=`
+    <div class="perf-stat-card"><div class="val">${avgDelta>0?'+':''}${avgDelta}</div><div class="lbl">Avg Δ Rating</div></div>
+    <div class="perf-stat-card"><div class="val" style="color:var(--green)">+${bestDelta}</div><div class="lbl">Best Δ</div></div>
+    <div class="perf-stat-card"><div class="val" style="color:${maxPerfTier.color}">${maxPerf}</div><div class="lbl">Peak Perf</div></div>
+    <div class="perf-stat-card"><div class="val" style="color:${medianPerfTier.color}">${medianPerf}</div><div class="lbl">Median Perf</div></div>
+    <div class="perf-stat-card"><div class="val" style="color:${posRate>=50?'var(--green)':'var(--red)'}">${posRate}%</div><div class="lbl">Positive Δ</div></div>`;
+
+  // Line chart — by date order (use filtered, not sorted)
+  const byDate=[...filtered];
+  const lineLabels=byDate.map(h=>new Date(h.ratingUpdateTimeSeconds*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'}));
+  const lineRatings=byDate.map(h=>h.newRating);
+  const linePerfs=byDate.map(h=>h.performance || h.newRating); // 核心修改：在折线图中添加 Perf 曲线
+  const lineDeltas=byDate.map(h=>h.newRating-h.oldRating);
+
+  if(perfLineInst)perfLineInst.destroy();
+  const lctx=$('perfLineChart').getContext('2d');
+  const lgrad=lctx.createLinearGradient(0,0,0,240);
+  lgrad.addColorStop(0,'#1a6ef528');lgrad.addColorStop(1,'#1a6ef500');
+  perfLineInst=new Chart(lctx,{
+    type:'line',
+    data:{labels:lineLabels,datasets:[
+      {label:'Performance',data:linePerfs,borderColor:'#059669',backgroundColor:'transparent',
+       borderWidth:1.5,pointRadius:linePerfs.length>50?0:2,pointHoverRadius:4,tension:0.3,fill:false,yAxisID:'y'},
+      {label:'Rating',data:lineRatings,borderColor:'#1a6ef5',backgroundColor:lgrad,
+       borderWidth:2,pointRadius:lineRatings.length>50?0:3,pointHoverRadius:5,tension:0.3,fill:true,yAxisID:'y'},
+      {label:'Δ Rating',data:lineDeltas,borderColor:'#d9770688',backgroundColor:'transparent',
+       borderWidth:1.5,pointRadius:0,borderDash:[4,4],tension:0.2,fill:false,yAxisID:'y2'}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{labels:{color:'#8c857d',font:{size:10,family:'sans-serif'},boxWidth:16,padding:12}},
+        tooltip:{backgroundColor:'#fff',borderColor:'#e8e4df',borderWidth:1.5,
+                 titleColor:'#1a1815',bodyColor:'#8c857d',padding:10,cornerRadius:8,
+                 titleFont:{family:'Georgia',size:12},bodyFont:{family:'sans-serif',size:11}}
+      },
+      scales:{
+        x:{ticks:{color:'#8c857d',maxTicksLimit:8,font:{size:10,family:'sans-serif'}},grid:{color:'#e8e4df55'}},
+        y:{ticks:{color:'#8c857d',font:{size:10,family:'sans-serif'}},grid:{color:'#e8e4df55'},position:'left'},
+        y2:{ticks:{color:'#d97706',font:{size:9,family:'sans-serif'}},grid:{display:false},position:'right'}
+      }
+    }
+  });
+
+  // Bar chart by type
+  const typeKeys=Object.keys(TYPE_LABELS);
+  const typeCounts=typeKeys.map(k=>({
+    key:k,label:TYPE_LABELS[k],color:TYPE_COLORS[k],
+    count:sorted.filter(h=>getCFType(h.contestName||'')===k).length
+  })).filter(b=>b.count>0);
+
+  if(perfBarInst)perfBarInst.destroy();
+  const bctx=$('perfBarChart').getContext('2d');
+  perfBarInst=new Chart(bctx,{
+    type:'bar',
+    data:{
+      labels:typeCounts.map(b=>b.label),
+      datasets:[{label:'Contests',data:typeCounts.map(b=>b.count),
+        backgroundColor:typeCounts.map(b=>b.color+'bb'),
+        borderColor:typeCounts.map(b=>b.color),
+        borderWidth:1.5,borderRadius:4}]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},
+        tooltip:{callbacks:{label:c=>`${c.raw} contest${c.raw!==1?'s':''}`},
+          backgroundColor:'#fff',borderColor:'#e8e4df',borderWidth:1.5,
+          titleColor:'#1a1815',bodyColor:'#8c857d',padding:10,cornerRadius:8,
+          titleFont:{family:'Georgia',size:12},bodyFont:{family:'sans-serif',size:11}}},
+      scales:{
+        x:{ticks:{color:'#8c857d',font:{size:10,family:'sans-serif'}},grid:{display:false}},
+        y:{ticks:{color:'#8c857d',font:{size:10,family:'sans-serif'},stepSize:1},grid:{color:'#e8e4df88'}}
+      }
+    }
+  });
+
+  // Table (核心修改：数据表格展示当场 Perf)
+  $('perf-table-pill').textContent=`${sorted.length} rows`;
+  const tbody=$('perf-table-body');tbody.innerHTML='';
+  sorted.forEach((h,i)=>{
+    const delta=h.newRating-h.oldRating;
+    const t=getTier(h.newRating);
+    const tp=getTier(h.performance || 0); // 当场表现对应段位
+    const type=getCFType(h.contestName||'');
+    const date=new Date(h.ratingUpdateTimeSeconds*1000).toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
+    const ratedBadge=h.isRated
+      ?`<span style="color:var(--green);font-size:.75rem;font-family:sans-serif;font-weight:600">✓ Rated</span>`
+      :`<span style="color:var(--muted2);font-size:.75rem;font-family:sans-serif">Unrated</span>`;
+    tbody.innerHTML+=`<tr>
+      <td style="color:var(--muted);font-size:.8rem;font-family:sans-serif">${i+1}</td>
+      <td><a class="contest-link" href="https://codeforces.com/contest/${h.contestId}" target="_blank" style="max-width:280px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${h.contestName||h.contestId}</a></td>
+      <td style="color:var(--muted);font-size:.82rem;font-family:sans-serif;white-space:nowrap">${date}</td>
+      <td><span class="rating-tag" style="background:${TYPE_COLORS[type]}18;color:${TYPE_COLORS[type]}">${TYPE_LABELS[type]}</span></td>
+      <td>${ratedBadge}</td>
+      <td style="font-weight:600;font-family:sans-serif">#${h.rank}</td>
+      <!-- 渲染当场真实 Performance -->
+      <td style="color:${tp.color};font-weight:700;font-family:sans-serif">${h.performance}</td>
+      <td style="color:${t.color};font-weight:700;font-family:sans-serif">${h.newRating}</td>
+      <td class="${delta>0?'delta-pos':delta<0?'delta-neg':'delta-neu'}">${delta>0?'+':''}${delta}</td>
+    </tr>`;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   COMPARE TAB
+═══════════════════════════════════════════════════════ */
+async function runCompare(){
+  const u1=($('compare-user1').value||'').trim();
+  const u2=($('compare-user2').value||'').trim();
+  const errEl=$('compare-error');errEl.style.display='none';
+  if(!u1||!u2){errEl.style.display='block';errEl.textContent='Please enter two handles.';return}
+
+  const content=$('compare-content');
+  content.innerHTML=`<div class="compare-status">
+    <div style="display:flex;gap:10px;align-items:center;justify-content:center;margin-bottom:12px">
+      <div style="width:20px;height:20px;border:2px solid var(--border2);border-top-color:var(--text);border-radius:50%;animation:spin .7s linear infinite"></div>
+      <style>@keyframes spin{to{transform:rotate(360deg)}}</style>
+    </div>Loading comparison…</div>`;
+
+  async function fetchUserData(handle){
+    if(compareCache[handle])return compareCache[handle];
+    if(handle===globalUsername&&globalRatingHistory.length){
+      const d={info:globalUserInfo,history:globalRatingHistory};
+      compareCache[handle]=d;return d;
+    }
+    const [info]=await cfFetch(`user.info?handles=${encodeURIComponent(handle)}`);
+    let history=[];
+    try{history=(await cfFetch(`user.rating?handle=${encodeURIComponent(handle)}`)).map(h=>({...h,isRated:true}))}catch(e){}
+    
+    // 对比用户也需按时间升序排序，并逆推 Performance（核心修改）
+    const sortedHistory=history.sort((a,b)=>a.ratingUpdateTimeSeconds-b.ratingUpdateTimeSeconds);
+    computeContestPerformances(sortedHistory);
+
+    const d={info,history:sortedHistory};
+    compareCache[handle]=d;return d;
+  }
+
+  try{
+    const [d1,d2]=await Promise.all([fetchUserData(u1),fetchUserData(u2)]);
+    renderCompare(u1,d1,u2,d2);
+  }catch(e){
+    content.innerHTML='<div class="compare-status">Failed to load data. Check handles.</div>';
+    errEl.style.display='block';errEl.textContent=e.message;
+  }
+}
+$('compare-user2').addEventListener('keydown',e=>{if(e.key==='Enter')runCompare()});
+
+function calcCFStats(history){
+  if(!history.length)return{currentRating:0,maxRating:0,contests:0,posRate:0,avgDelta:0,bestDelta:0,maxStreak:0,maxPerformance:0,avgPerformance:0};
+  const last=history[history.length-1];
+  const deltas=history.map(h=>h.newRating-h.oldRating);
+  const posCount=deltas.filter(d=>d>0).length;
+  let maxStr=0,cur=0;
+  for(const d of deltas){if(d>0){cur++;maxStr=Math.max(maxStr,cur)}else cur=0}
+
+  // 核心修改：在对比数据中引入对当场表现（Performance）的统计
+  const perfs=history.map(h=>h.performance || h.newRating);
+  const maxPerf=perfs.length ? Math.max(...perfs) : 0;
+  const avgPerf=perfs.length ? Math.round(perfs.reduce((a,b)=>a+b,0)/perfs.length) : 0;
+
+  return{
+    currentRating:last.newRating,
+    maxRating:Math.max(...history.map(h=>h.newRating)),
+    contests:history.length,
+    posRate:Math.round(posCount/history.length*100),
+    avgDelta:Math.round(deltas.reduce((a,b)=>a+b,0)/deltas.length),
+    bestDelta:Math.max(...deltas),
+    maxStreak:maxStr,
+    maxPerformance:maxPerf,
+    avgPerformance:avgPerf
+  };
+}
+
+function renderCompare(u1,d1,u2,d2){
+  const h1=d1.history.filter(h=>h.isRated);
+  const h2=d2.history.filter(h=>h.isRated);
+  const s1=calcCFStats(h1), s2=calcCFStats(h2);
+  const t1=getTier(d1.info.rating||0), t2=getTier(d2.info.rating||0);
+
+  // 对比指标中新增了 Peak Performance 与 Avg Performance （核心修改）
+  const metrics=[
+    {label:'Current Rating',  k:'currentRating',higher:true},
+    {label:'Peak Rating',     k:'maxRating',    higher:true},
+    {label:'Peak Performance',k:'maxPerformance',higher:true},
+    {label:'Avg Performance', k:'avgPerformance',higher:true},
+    {label:'Rated Contests',  k:'contests',     higher:true},
+    {label:'Positive Δ Rate', k:'posRate',      higher:true, fmt:v=>v+'%'},
+    {label:'Avg Δ Rating',    k:'avgDelta',     higher:true, fmt:v=>(v>0?'+':'')+v},
+    {label:'Best Δ Rating',   k:'bestDelta',    higher:true, fmt:v=>'+'+v},
+    {label:'Max Win Streak',  k:'maxStreak',    higher:true},
+  ];
+
+  function fmt(v,m){return m.fmt?m.fmt(v):v.toLocaleString()}
+  function winnerClass(v1,v2){
+    if(v1===v2)return['',''];
+    return v1>v2?['compare-winner','compare-loser']:['compare-loser','compare-winner'];
+  }
+
+  const mRows=metrics.map(m=>{
+    const[c1,c2]=winnerClass(s1[m.k],s2[m.k]);
+    return`<div style="display:grid;grid-template-columns:1fr auto 1fr;border-bottom:1px solid var(--border);padding:10px 0">
+      <div style="font-weight:800;font-size:1rem;letter-spacing:-.02em" class="${c1}">${fmt(s1[m.k],m)}</div>
+      <div style="font-size:.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-family:sans-serif;padding:0 18px;display:flex;align-items:center;text-align:center">${m.label}</div>
+      <div style="font-weight:800;font-size:1rem;letter-spacing:-.02em;text-align:right" class="${c2}">${fmt(s2[m.k],m)}</div>
+    </div>`;
+  }).join('');
+
+  // Rating history overlay
+  const ratingHistHTML=`
+  <div class="compare-chart-wrap">
+    <div class="card-title">Rating History</div>
+    <div class="compare-chart-container"><canvas id="compareRatingChart"></canvas></div>
+  </div>`;
+
+  $('compare-content').innerHTML=`
+    <div class="compare-chart-wrap" style="margin-bottom:16px">
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;margin-bottom:20px">
+        <div>
+          <div style="font-size:1.4rem;font-weight:800;letter-spacing:-.03em;color:${t1.color}">${u1}</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:3px">
+            <span class="rank-badge" style="background:${t1.bg};color:${t1.color}">${d1.info.rank||t1.label}</span>
+          </div>
+        </div>
+        <div style="font-size:1.2rem;font-weight:800;color:var(--muted2);padding:0 20px;display:flex;align-items:center">vs</div>
+        <div style="text-align:right">
+          <div style="font-size:1.4rem;font-weight:800;letter-spacing:-.03em;color:${t2.color}">${u2}</div>
+          <div style="display:flex;align-items:center;justify-content:flex-end;gap:6px;margin-top:3px">
+            <span class="rank-badge" style="background:${t2.bg};color:${t2.color}">${d2.info.rank||t2.label}</span>
+          </div>
+        </div>
+      </div>
+      ${mRows}
+    </div>
+    ${ratingHistHTML}`;
+
+  setTimeout(()=>{
+    if(compareRatingInst)compareRatingInst.destroy();
+    const maxLen=Math.max(h1.length,h2.length);
+    const pad=(arr,len)=>[...new Array(Math.max(0,len-arr.length)).fill(null),...arr];
+    const r1=pad(h1.map(h=>h.newRating),maxLen);
+    const r2=pad(h2.map(h=>h.newRating),maxLen);
+    const ctx=document.getElementById('compareRatingChart').getContext('2d');
+    compareRatingInst=new Chart(ctx,{
+      type:'line',
+      data:{
+        labels:Array.from({length:maxLen},(_,i)=>i),
+        datasets:[
+          {label:u1,data:r1,borderColor:t1.color,borderWidth:2,pointRadius:0,tension:0.3,fill:false,spanGaps:true},
+          {label:u2,data:r2,borderColor:t2.color,borderWidth:2,pointRadius:0,tension:0.3,fill:false,spanGaps:true}
+        ]
+      },
+      options:{
+        responsive:true,maintainAspectRatio:false,
+        interaction:{mode:'index',intersect:false},
+        plugins:{
+          legend:{labels:{color:'#8c857d',font:{size:10,family:'sans-serif'},boxWidth:16,padding:12}},
+          tooltip:{backgroundColor:'#fff',borderColor:'#e8e4df',borderWidth:1.5,
+                   titleColor:'#1a1815',bodyColor:'#8c857d',padding:10,cornerRadius:8,
+                   titleFont:{family:'Georgia',size:12},bodyFont:{family:'sans-serif',size:11}}
+        },
+        scales:{
+          x:{display:false,grid:{display:false}},
+          y:{ticks:{color:'#8c857d',font:{size:10,family:'sans-serif'}},grid:{color:'#e8e4df66'}}
+        }
+      }
+    });
+  },60);
+}
+
+/* ── Shared chart defaults ── */
+function chartOpts(legendLabels){
+  return{
+    responsive:true,maintainAspectRatio:false,
+    interaction:{mode:'index',intersect:false},
+    plugins:{
+      legend:{labels:{color:'#8c857d',font:{size:10,family:'sans-serif'},boxWidth:16,padding:12}},
+      tooltip:{backgroundColor:'#ffffff',borderColor:'#e8e4df',borderWidth:1.5,
+               titleColor:'#1a1815',bodyColor:'#8c857d',
+               padding:10,cornerRadius:8,
+               titleFont:{family:'Georgia',size:12},bodyFont:{family:'sans-serif',size:11}}
+    },
+    scales:{
+      x:{ticks:{color:'#8c857d',maxTicksLimit:8,font:{size:10,family:'sans-serif'}},grid:{color:'#e8e4df55'}},
+      y:{ticks:{color:'#8c857d',font:{size:10,family:'sans-serif'}},grid:{color:'#e8e4df55'}}
+    }
+  };
+}
+</script>
+</body>
+</html>
